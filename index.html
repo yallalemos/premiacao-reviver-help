@@ -133,6 +133,12 @@ body.splashing{overflow:hidden}
 .p1 .pn{font-size:15px;color:var(--red)}
 .pod.vazio .pil{opacity:.35}.pod.vazio .pn{color:var(--mut);font-weight:600}
 .rk.rest{margin-top:4px}
+.tag-live,.tag-fin{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px}
+.tag-live{background:#fdecec;color:var(--red)}.tag-live i{width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 1.4s infinite}
+.tag-fin{background:#e9f8ec;color:var(--green)}
+.crown{display:inline-block;background:var(--red);color:#fff;font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;margin-bottom:4px}
+.bump .pil,.bump .pn{animation:bump .7s ease-out}
+@keyframes bump{0%{transform:scale(.85)}60%{transform:scale(1.08)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -221,6 +227,7 @@ function status(cid){
 const done = cid => { const s = status(cid); return s === "votado" || s === "esgotado"; };
 const nextCat = () => cats.find(c => !done(c.id));
 const revealed = cid => status(cid) !== "nova";
+const closed = cid => !!lib[cid + 1] || (cats.length > 0 && cid === cats[cats.length - 1].id && !!cfg.resultado_final);
 
 function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 
@@ -233,6 +240,7 @@ function setEstado(e){
 function setSync(s){
   if (!s) return;
   sync = { feitos: s.feitos || 0, participantes: s.participantes || 0 };
+  if (s.resultado_final) cfg.resultado_final = true;
   if (s.liberacoes) for (const k in s.liberacoes) lib[k] = s.liberacoes[k];
   if (s.agora) skew = Date.parse(s.agora) - Date.now();
 }
@@ -252,11 +260,15 @@ function rankHTML(cid, limit){
     return `<li><span class="pos">${pos}º</span><span class="nm">${esc(x.nome)}</span><span class="ct">${x.v} ${x.v === 1 ? "voto" : "votos"}</span><span class="track"><b style="width:${Math.max(4, x.v / max * 100)}%"></b></span></li>`;
   }).join("");
 }
+const leaders = {};
+const tagHTML = cid => closed(cid) ? '<span class="tag-fin">Resultado final</span>' : '<span class="tag-live"><i></i>Ao vivo</span>';
 function rankBlock(cid, limit){
   const r = ranking(cid);
   let pos = 0, prev = null;
   r.forEach((x, i) => { if (x.v !== prev) { pos = i + 1; prev = x.v; } x.pos = pos; });
-  const slot = i => { const x = r[i]; return x ? `<div class="pod p${i + 1}"><div class="pn">${esc(x.nome)}</div><div class="pv">${x.v} ${x.v === 1 ? "voto" : "votos"}</div><div class="pil">${x.pos}º</div></div>` : `<div class="pod p${i + 1} vazio"><div class="pn">—</div><div class="pv">&nbsp;</div><div class="pil">${i + 1}º</div></div>`; };
+  const lead = r.length ? r[0].id : null, fin = closed(cid);
+  const moved = lead && leaders[cid] && leaders[cid] !== lead; if (lead) leaders[cid] = lead;
+  const slot = i => { const x = r[i]; return x ? `<div class="pod p${i + 1}${i === 0 && moved ? " bump" : ""}">${i === 0 && fin ? '<div class="crown">Vencedor(a)</div>' : ""}<div class="pn">${esc(x.nome)}</div><div class="pv">${x.v} ${x.v === 1 ? "voto" : "votos"}</div><div class="pil">${x.pos}º</div></div>` : `<div class="pod p${i + 1} vazio"><div class="pn">—</div><div class="pv">&nbsp;</div><div class="pil">${i + 1}º</div></div>`; };
   const rest = r.slice(3, limit), max = r.length ? r[0].v : 1;
   return `<div class="podium">${slot(1)}${slot(0)}${slot(2)}</div>` + (rest.length ? `<ol class="rk rest">${rest.map(x => `<li><span class="pos">${x.pos}º</span><span class="nm">${esc(x.nome)}</span><span class="ct">${x.v} ${x.v === 1 ? "voto" : "votos"}</span><span class="track"><b style="width:${Math.max(4, x.v / max * 100)}%"></b></span></li>`).join("")}</ol>` : "");
 }
@@ -281,18 +293,21 @@ function renderMain(force){
   const c = cats.find(x => x.id === view);
   const box = $("main");
   if (!c) {
-    box.innerHTML = `<div class="wait"><div class="q">✓</div><h2>Você votou em todas!</h2><p class="desc">Acompanhe o resultado na aba Ranking ao vivo.</p></div>`;
+    lastKey = "";
+    box.innerHTML = cfg.resultado_final
+      ? `<div class="wait"><div class="q">✓</div><h2>Resultado final liberado!</h2><p class="desc">Veja o pódio de todas as categorias na aba Ranking ao vivo.</p></div>`
+      : `<div class="wait"><div class="q spin">✓</div><h2>Você votou em todas!</h2><p class="desc">O resultado da última categoria aparece quando todos os presentes terminarem.</p><div class="count">${sync.feitos} de ${sync.participantes}</div><p class="small">colegas já terminaram</p></div>`;
     return;
   }
   const s = status(c.id);
-  const key = c.id + s + (s === "nova" ? (lib[c.id] ? "L" : "W") + sync.feitos + "/" + sync.participantes + (cfg.votacao_aberta ? "" : "X") : "");
-  if (!force && key === lastKey) { const r = $("catRank"); if (r && s !== "aberta") r.innerHTML = s === "nova" ? rankBlock(c.id - 1, 3) : rankBlock(c.id, 10); return; }
+  const key = c.id + s + (closed(c.id) ? "C" : "") + (s === "nova" ? (lib[c.id] ? "L" : "W") + sync.feitos + "/" + sync.participantes + (cfg.votacao_aberta ? "" : "X") : "");
+  if (!force && key === lastKey) { const r = $("catRank"); if (r) r.innerHTML = rankBlock(+r.dataset.c, s === "nova" ? 3 : 10); return; }
   const reveal = lastKey.startsWith(c.id + "nova") && s === "aberta";
   lastKey = key;
   if (s === "nova") {
     const enc = !cfg.votacao_aberta;
     const all = sync.participantes && sync.feitos >= sync.participantes;
-    box.innerHTML = `<div class="wait"><div class="q spin">?</div><h2>${enc ? "Votação encerrada" : `Categoria ${c.id} é surpresa`}</h2>${enc ? "" : lib[c.id] ? `<p class="desc">Abrindo…</p>` : `<p class="desc">Ela abre quando todos os presentes terminarem a categoria ${c.id - 1}.</p><div class="count">${sync.feitos} de ${sync.participantes}</div><p class="small">${all ? "Liberando…" : "colegas já terminaram"}</p>`}</div>` + (c.id > 1 && !enc ? `<h3 style="margin:8px 0 12px;font-size:17px">Enquanto isso: ${esc(cats[c.id - 2].nome)}</h3><div id="catRank">${rankBlock(c.id - 1, 3)}</div>` : "");
+    box.innerHTML = `<div class="wait"><div class="q spin">?</div><h2>${enc ? "Votação encerrada" : `Categoria ${c.id} é surpresa`}</h2>${enc ? "" : lib[c.id] ? `<p class="desc">Abrindo…</p>` : `<p class="desc">Ela abre quando todos os presentes terminarem a categoria ${c.id - 1}.</p><div class="count">${sync.feitos} de ${sync.participantes}</div><p class="small">${all ? "Liberando…" : "colegas já terminaram"}</p>`}</div>` + (c.id > 1 && !enc && total(c.id - 1) ? `<div class="rhead" style="margin:8px 0 4px"><h3 style="margin:0;font-size:17px">${esc(cats[c.id - 2].nome)}</h3>${tagHTML(c.id - 1)}</div><div id="catRank" data-c="${c.id - 1}">${rankBlock(c.id - 1, 3)}</div>` : "");
     return;
   }
   if (s === "aberta") {
@@ -306,7 +321,7 @@ function renderMain(force){
   box.innerHTML = head(c) + (s === "votado"
     ? `<div class="voted">Seu voto<strong>${esc(byId[v] || "")}</strong></div>`
     : `<div class="voted" style="background:#fdecec">Tempo esgotado<strong style="color:var(--red)">Sem voto nesta categoria</strong></div>`)
-    + `<h3 style="margin:4px 0 12px;font-size:17px">Ranking ao vivo</h3><div id="catRank">${rankBlock(c.id, 10)}</div>`;
+    + `<div class="rhead" style="margin:4px 0 4px"><h3 style="margin:0;font-size:17px">Ranking</h3>${tagHTML(c.id)}</div><div id="catRank" data-c="${c.id}">${rankBlock(c.id, 10)}</div>`;
 }
 
 const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -329,11 +344,11 @@ function tickTimer(){
 }
 
 function renderRank(){
-  $("rank").innerHTML = cats.map(c => {
-    if (!revealed(c.id) && !lib[c.id]) return `<div class="card rcat"><div class="rhead"><h3>${c.id}. Categoria surpresa</h3><span class="tot">em breve</span></div><p class="desc" style="margin:0">Ela será revelada durante a votação.</p></div>`;
+  const list = cats.filter(c => (lib[c.id] || revealed(c.id)) && total(c.id) > 0);
+  $("rank").innerHTML = list.length ? list.map(c => {
     const t = total(c.id), open = openCats[c.id], r = ranking(c.id);
-    return `<div class="card rcat"><div class="rhead"><h3>${c.id}. ${esc(c.nome)}</h3><span class="tot">${t} ${t === 1 ? "voto" : "votos"}</span></div><p class="desc">${esc(c.descricao)}</p>${rankBlock(c.id, open ? 50 : 3)}${r.length > 3 ? `<button type="button" class="more" data-more="${c.id}">${open ? "Mostrar menos" : `Ver todos (${r.length})`}</button>` : ""}</div>`;
-  }).join("");
+    return `<div class="card rcat"><div class="rhead"><h3>${c.id}. ${esc(c.nome)}</h3>${tagHTML(c.id)}</div><p class="desc">${esc(c.descricao)} <span class="tot">${t} ${t === 1 ? "voto" : "votos"}</span></p>${rankBlock(c.id, open ? 50 : 3)}${r.length > 3 ? `<button type="button" class="more" data-more="${c.id}">${open ? "Mostrar menos" : `Ver todos (${r.length})`}</button>` : ""}</div>`;
+  }).join("") : '<div class="card"><p class="desc" style="margin:0">O ranking aparece aqui assim que chegarem os primeiros votos.</p></div>';
 }
 
 function renderAll(force){
@@ -379,7 +394,7 @@ let polling = false;
 async function poll(){
   if (!me || polling) return;
   const n = nextCat();
-  if (!n || lib[n.id] || status(n.id) !== "nova") return;
+  if (n ? (lib[n.id] || status(n.id) !== "nova") : cfg.resultado_final) return;
   polling = true;
   const { data } = await sb.rpc("premiacao_atualizar");
   polling = false;
