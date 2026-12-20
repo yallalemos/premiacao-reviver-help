@@ -195,6 +195,16 @@ nav{border-top:0;box-shadow:0 -6px 20px rgba(0,0,0,.15)}
 .sm .pod .pil{font-size:20px;padding-top:4px}
 .sm .pod .pn{font-size:13px}.sm .pod .pv{font-size:12px;margin-bottom:4px}
 .sm .rk.rest{display:none}
+.chead{display:flex;gap:14px;align-items:center;margin:0 0 14px}
+#main .art{flex:none;width:92px;height:230px;margin:0;padding:0;border:0;border-radius:14px;overflow:hidden;background:#eef4fb;box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:zoom-in}
+#main .art.noimg{display:none}
+.ctx{flex:1}
+#main .ring{position:relative;top:auto;right:auto;margin:0 0 10px;z-index:auto}
+.ctit{text-align:left;font-size:25px}
+.cdesc{text-align:left;margin:0;max-width:none}
+.art.noimg~.ctx{text-align:center}.art.noimg~.ctx .ring{margin:0 auto 10px}.art.noimg~.ctx .ctit,.art.noimg~.ctx .cdesc{text-align:center}
+.zoom{position:fixed;inset:0;z-index:30;background:rgba(6,20,45,.88);display:grid;place-items:center;padding:20px;cursor:zoom-out}
+.zoom img{max-width:100%;max-height:100%;border-radius:16px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -329,7 +339,7 @@ const total = cid => Object.values(score[cid] || {}).reduce((a, b) => a + b, 0);
 
 function renderChips(){}
 
-function head(c, timer){ return `<div class="art"><img src="img/${c.id}.jpg" alt="" onerror="this.parentNode.classList.add('noimg')"></div>${timer ? '<div class="ring" id="timer"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="rbg"/><circle cx="32" cy="32" r="28" class="rfg" id="tbar"/></svg><span id="tsec"></span></div>' : ""}<h2 class="ctit">${esc(c.nome)}</h2><p class="cdesc">${esc(c.descricao)}</p>`; }
+function head(c, timer){ return `<div class="chead"><button type="button" class="art" data-zoom="${c.id}" aria-label="Ampliar imagem"><img src="img/${c.id}.jpg" alt="" onerror="this.parentNode.classList.add('noimg')"></button><div class="ctx">${timer ? '<div class="ring" id="timer"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="rbg"/><circle cx="32" cy="32" r="28" class="rfg" id="tbar"/></svg><span id="tsec"></span></div>' : ""}<h2 class="ctit">${esc(c.nome)}</h2><p class="cdesc">${esc(c.descricao)}</p></div></div>`; }
 const PAL = ["#e3121b", "#1e8fff", "#1f9d36", "#f2a900", "#0b63ce", "#c2185b", "#00897b", "#6d4c41"];
 const ini = n => n.split(" ").filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 
@@ -495,6 +505,11 @@ $("logout").addEventListener("click", () => {
   $("hello").textContent = "Confraternização 2026"; $("logout").classList.add("hide");
 });
 
+$("main").addEventListener("click", e => {
+  const z = e.target.closest("[data-zoom]"); if (!z || z.classList.contains("noimg")) return;
+  const d = document.createElement("div"); d.className = "zoom"; d.innerHTML = `<img src="img/${+z.dataset.zoom}.jpg" alt="">`;
+  d.addEventListener("click", () => d.remove()); document.body.appendChild(d);
+});
 $("main").addEventListener("click", async e => {
   const b = e.target.closest("[data-p]"); if (!b || b.disabled || busy || !me) return;
   const cid = view, pid = +b.dataset.p;
