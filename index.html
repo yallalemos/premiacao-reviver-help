@@ -255,8 +255,6 @@ nav{border-top:0;box-shadow:0 -6px 20px rgba(0,0,0,.15)}
   <section id="rank" class="hide"></section>
 </main>
 
-<div id="music" class="music hide"><div id="yt"></div><button type="button" id="musicMin" aria-label="Fechar música">×</button></div>
-<button type="button" id="musicBtn" class="musicbtn hide" aria-label="Tocar trilha sonora">♪</button>
 
 <nav id="nav" class="hide">
   <button type="button" data-tab="vote" class="on">Votar</button>
@@ -585,21 +583,6 @@ $("rank").addEventListener("click", e => {
   openCats[b.dataset.more] = !openCats[b.dataset.more]; renderRank();
 });
 
-// trilha sonora: Coldplay - Viva La Vida (vídeo oficial no YouTube)
-const YT_ID = "dvgZkm1xWPE";
-let yt = null, ytReady = false, wantPlay = false;
-window.onYouTubeIframeAPIReady = () => {
-  yt = new YT.Player("yt", { width: 200, height: 113, videoId: YT_ID,
-    playerVars: { playsinline: 1, loop: 1, playlist: YT_ID, controls: 1, rel: 0, modestbranding: 1 },
-    events: { onReady: () => { ytReady = true; if (wantPlay) yt.playVideo(); } } });
-};
-function loadYT(){ if (window.YT || document.getElementById("ytapi")) return; const s = document.createElement("script"); s.id = "ytapi"; s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }
-function playMusic(){ loadYT(); wantPlay = true; $("music").classList.remove("hide"); $("musicBtn").classList.add("hide"); if (ytReady) yt.playVideo(); }
-function stopMusic(){ wantPlay = false; if (ytReady) yt.pauseVideo(); $("music").classList.add("hide"); $("musicBtn").classList.remove("hide"); }
-$("musicMin").addEventListener("click", stopMusic);
-$("musicBtn").addEventListener("click", playMusic);
-loadYT();
-
 // tela inicial
 {
   const box = $("confetti"), colors = ["#e3121b", "#1e8fff", "#ffc928", "#1f9d36", "#ffffff"];
@@ -611,7 +594,6 @@ loadYT();
   box.innerHTML = h;
   document.body.classList.add("splashing");
   $("enter").addEventListener("click", () => {
-    playMusic();
     $("splash").classList.add("out");
     document.body.classList.remove("splashing");
     setTimeout(() => { $("splash").remove(); if (!me) $("email").focus(); }, 450);
