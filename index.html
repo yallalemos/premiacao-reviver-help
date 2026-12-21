@@ -214,6 +214,23 @@ nav{border-top:0;box-shadow:0 -6px 20px rgba(0,0,0,.15)}
 .trilha p{margin:0 0 6px;font-size:13px;font-weight:600}
 .trilha iframe{width:200px;height:200px;border:0;border-radius:12px}
 .withnav main{padding-bottom:16px}
+.resumo{position:relative;overflow:hidden;margin-bottom:14px;text-align:center}
+.resumo .confetti{position:absolute;inset:0;pointer-events:none;opacity:.6}
+.resumo h2{font-size:28px;margin:4px 0 4px;position:relative}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0;position:relative}
+.st{background:#f3f7fc;border-radius:14px;padding:10px 4px}
+.st b{display:block;font-size:28px;color:var(--blue);line-height:1.1}
+.st span{font-size:12px;color:var(--mut);font-weight:700}
+.destaque{background:#fff1c9;border-radius:16px;padding:12px;margin:8px 0;position:relative}
+.destaque.d2{background:#ffe3e4}
+.destaque span{display:block;font-size:13px;font-weight:800;color:var(--red)}
+.destaque strong{display:block;font-size:22px;line-height:1.2}
+.destaque em{font-style:normal;font-size:13px;color:var(--mut);font-weight:600}
+.venc{list-style:none;margin:0;padding:0;text-align:left;display:grid;gap:6px;position:relative}
+.venc li{display:flex;justify-content:space-between;gap:10px;background:#f3f7fc;border-radius:12px;padding:8px 12px;font-size:14px}
+.venc li span{color:var(--mut);font-weight:700}
+.venc li strong{text-align:right}
+.rk.rest li .pos{color:var(--mut)!important}.rk.rest li .track b{background:var(--blue2)!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -433,13 +450,35 @@ function tickTimer(){
   $("timer").classList.toggle("low", left <= 5000);
 }
 
+function resumoHTML(){
+  let total = 0; const per = {}, wins = {};
+  const winners = cats.map(c => {
+    const r = ranking(c.id); r.forEach(x => { total += x.v; per[x.id] = (per[x.id] || 0) + x.v; });
+    const top = r.filter(x => r.length && x.v === r[0].v);
+    top.forEach(x => wins[x.id] = (wins[x.id] || 0) + 1);
+    return { c, top };
+  });
+  const best = (m) => { const e = Object.entries(m); if (!e.length) return null; const mx = Math.max(...e.map(x => x[1])); return { ids: e.filter(x => x[1] === mx).map(x => +x[0]), v: mx }; };
+  const champ = best(per), trof = best(wins), lembrados = Object.keys(per).length;
+  const names = ids => ids.map(i => esc(byId[i] || "")).join(", ");
+  const stat = (big, label) => `<div class="st"><b>${big}</b><span>${label}</span></div>`;
+  return `<div class="card resumo"><div class="confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="left:${(i * 53) % 100}%;background:${["#e3121b", "#1e8fff", "#ffc928", "#1f9d36"][i % 4]};animation-delay:-${i * .5}s;animation-duration:${4 + (i % 4)}s"></i>`).join("")}</div>
+    <h2>Resumo da premiação</h2><p class="desc">Obrigado a todos que votaram! Aqui está tudo o que aconteceu.</p>
+    <div class="stats">${stat(total, total === 1 ? "voto no total" : "votos no total")}${stat(lembrados, lembrados === 1 ? "colega lembrado" : "colegas lembrados")}${stat(cats.length, "categorias")}</div>
+    ${champ ? `<div class="destaque"><span>Mais votado(a) da noite</span><strong>${names(champ.ids)}</strong><em>${champ.v} votos somando todas as categorias</em></div>` : ""}
+    ${trof && trof.v > 1 ? `<div class="destaque d2"><span>Mais troféus</span><strong>${names(trof.ids)}</strong><em>venceu ${trof.v} categorias</em></div>` : ""}
+    <h3 style="margin:16px 0 8px;font-size:17px">Vencedores</h3><ol class="venc">${winners.map(w => `<li><span>${esc(w.c.nome)}</span><strong>${w.top.length ? names(w.top.map(x => x.id)) : "—"}</strong></li>`).join("")}</ol>
+    <p class="small" style="margin:12px 0 0">Abaixo, a votação completa de cada categoria, com todos os nomes que receberam votos.</p></div>`;
+}
+
 function renderRank(){
   const n = cfg.revelados || 0;
-  const list = cfg.resultado_final ? cats.filter(c => c.id <= n).reverse() : [];
-  const top = !cfg.resultado_final ? "" : revBtn() + (n < cats.length ? `<div class="card wait" style="margin-bottom:14px"><div class="q spin">?</div><h2>${n ? "Próximo vencedor em instantes" : "Hora da revelação!"}</h2><p class="desc" style="margin:0">A organização vai revelar os vencedores, uma categoria por vez. ${n} de ${cats.length} revelados.</p></div>` : "");
+  const all = cfg.resultado_final && n >= cats.length;
+  const list = cfg.resultado_final ? (all ? cats : cats.filter(c => c.id <= n).reverse()) : [];
+  const top = !cfg.resultado_final ? "" : all ? resumoHTML() : revBtn() + (n < cats.length ? `<div class="card wait" style="margin-bottom:14px"><div class="q spin">?</div><h2>${n ? "Próximo vencedor em instantes" : "Hora da revelação!"}</h2><p class="desc" style="margin:0">A organização vai revelar os vencedores, uma categoria por vez. ${n} de ${cats.length} revelados.</p></div>` : "");
   $("rank").innerHTML = top + (list.length ? list.map(c => {
-    const t = total(c.id), open = openCats[c.id], r = ranking(c.id);
-    return `<div class="card rcat"><div class="rhead"><h3>${c.id}. ${esc(c.nome)}</h3>${tagHTML(c.id)}</div><p class="desc">${esc(c.descricao)} <span class="tot">${t} ${t === 1 ? "voto" : "votos"}</span></p>${rankBlock(c.id, open ? 50 : 3)}${r.length > 3 ? `<button type="button" class="more" data-more="${c.id}">${open ? "Mostrar menos" : `Ver todos (${r.length})`}</button>` : ""}</div>`;
+    const t = total(c.id), open = all || openCats[c.id], r = ranking(c.id);
+    return `<div class="card rcat"><div class="rhead"><h3>${c.id}. ${esc(c.nome)}</h3>${tagHTML(c.id)}</div><p class="desc">${esc(c.descricao)} <span class="tot">${t} ${t === 1 ? "voto" : "votos"}</span></p>${rankBlock(c.id, open ? 50 : 3)}${r.length > 3 && !all ? `<button type="button" class="more" data-more="${c.id}">${open ? "Mostrar menos" : `Ver todos (${r.length})`}</button>` : ""}</div>`;
   }).join("") : cfg.resultado_final ? "" : '<div class="card wait"><div class="q">?</div><h2>Resultado final</h2><p class="desc" style="margin:0">O pódio de todas as categorias aparece aqui quando a última categoria terminar. Até lá, acompanhe o ranking ao vivo na tela de votação.</p></div>');
 }
 
