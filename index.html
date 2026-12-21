@@ -348,7 +348,9 @@ function renderAdmin(){
   const box = $("main"), ids = Object.keys(lib).map(Number), atual = ids.length ? Math.max(...ids) : 0;
   const conn = `<div class="count">${online}</div><p class="small">${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p>`;
   if (!atual) {
-    box.innerHTML = `<div class="wait"><div class="q spin">?</div><h2>Painel da organização</h2><p class="desc">Quando todos estiverem com a página aberta, toque no botão para começar.</p>${conn}<button type="button" class="btn" id="liberar" style="margin-top:16px;background:var(--green);font-size:19px">LIBERAR VOTAÇÃO</button><div class="err" id="libErr" role="alert"></div></div>`;
+    box.innerHTML = me.admin
+      ? `<div class="wait"><div class="q spin">?</div><h2>Painel da organização</h2><p class="desc">Quando todos estiverem com a página aberta, toque no botão para começar.</p>${conn}<button type="button" class="btn" id="liberar" style="margin-top:16px;background:var(--green);font-size:19px">LIBERAR VOTAÇÃO</button><div class="err" id="libErr" role="alert"></div></div>`
+      : `<div class="wait"><div class="q spin">?</div><h2>Modo espectador</h2><p class="desc">Você acompanha a premiação ao vivo, sem votar. Aguarde a liberação da votação.</p>${conn}</div>`;
     return;
   }
   const c = cats.find(x => x.id === atual);
