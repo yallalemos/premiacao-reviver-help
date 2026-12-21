@@ -136,6 +136,7 @@ body.splashing{overflow:hidden}
 .tag-live,.tag-fin{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px}
 .tag-live{background:#fdecec;color:var(--red)}.tag-live i{width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 1.4s infinite}
 .tag-fin{background:#e9f8ec;color:var(--green)}
+.tag-end{flex:none;display:inline-flex;font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px;background:#eef1f5;color:var(--mut)}
 .crown{display:inline-block;background:var(--red);color:#fff;font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;margin-bottom:4px}
 .bump .pil,.bump .pn{animation:bump .7s ease-out}
 @keyframes bump{0%{transform:scale(.85)}60%{transform:scale(1.08)}100%{transform:none}}
@@ -331,12 +332,14 @@ function rankHTML(cid, limit){
   }).join("");
 }
 const leaders = {};
-const tagHTML = cid => closed(cid) ? '<span class="tag-fin">Resultado final</span>' : '<span class="tag-live"><i></i>Ao vivo</span>';
+const revFinal = cid => !!cfg.resultado_final && cid <= (cfg.revelados || 0);
+const tagHTML = cid => revFinal(cid) ? '<span class="tag-fin">Resultado final</span>' : closed(cid) ? '<span class="tag-end">Encerrada</span>' : '<span class="tag-live"><i></i>Ao vivo</span>';
+const revBtn = () => { const n = cfg.revelados || 0, c = cats[n]; return me && me.admin && cfg.resultado_final && c ? `<button type="button" class="btn revelar" style="margin-bottom:14px;background:var(--green)">REVELAR VENCEDOR: ${c.id}. ${esc(c.nome)}</button>` : ""; };
 function rankBlock(cid, limit){
   const r = ranking(cid);
   let pos = 0, prev = null;
   r.forEach((x, i) => { if (x.v !== prev) { pos = i + 1; prev = x.v; } x.pos = pos; });
-  const lead = r.length ? r[0].id : null, fin = closed(cid);
+  const lead = r.length ? r[0].id : null, fin = revFinal(cid);
   const moved = lead && leaders[cid] && leaders[cid] !== lead; if (lead) leaders[cid] = lead;
   const slot = i => { const x = r[i]; return x ? `<div class="pod p${i + 1}${i === 0 && moved ? " bump" : ""}">${i === 0 && fin ? '<div class="crown">Vencedor(a)</div>' : ""}<div class="pn">${esc(x.nome)}</div><div class="pv">${x.v} ${x.v === 1 ? "voto" : "votos"}</div><div class="pil">${x.pos}º</div></div>` : `<div class="pod p${i + 1} vazio"><div class="pn">—</div><div class="pv">&nbsp;</div><div class="pil">${i + 1}º</div></div>`; };
   const rest = r.slice(3, limit), max = r.length ? r[0].v : 1;
@@ -361,7 +364,7 @@ function renderAdmin(){
     return;
   }
   const c = cats.find(x => x.id === atual);
-  box.innerHTML = (cfg.resultado_final ? `<div class="voted">Votação concluída!<strong>Veja a aba Resultado final</strong></div>` : "")
+  box.innerHTML = (cfg.resultado_final ? `<div class="voted" style="margin-bottom:12px">Votação concluída!<strong>${cfg.revelados || 0} de ${cats.length} vencedores revelados</strong></div>${revBtn()}` : "")
     + head(c) + `<div class="voted" style="background:#e8f2ff">Categoria ${c.id} de ${cats.length} em andamento<strong>${sync.feitos} de ${sync.participantes} terminaram</strong></div><div class="rhead mini"><h3>Ranking ao vivo</h3>${tagHTML(c.id)}</div><div class="sm">${rankBlock(c.id, 3)}</div><p class="small" style="text-align:center">${online} ${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p>`;
 }
 function renderMain(force){
@@ -426,11 +429,13 @@ function tickTimer(){
 }
 
 function renderRank(){
-  const list = cfg.resultado_final ? cats : [];
-  $("rank").innerHTML = list.length ? list.map(c => {
+  const n = cfg.revelados || 0;
+  const list = cfg.resultado_final ? cats.filter(c => c.id <= n).reverse() : [];
+  const top = !cfg.resultado_final ? "" : revBtn() + (n < cats.length ? `<div class="card wait" style="margin-bottom:14px"><div class="q spin">?</div><h2>${n ? "Próximo vencedor em instantes" : "Hora da revelação!"}</h2><p class="desc" style="margin:0">A organização vai revelar os vencedores, uma categoria por vez. ${n} de ${cats.length} revelados.</p></div>` : "");
+  $("rank").innerHTML = top + (list.length ? list.map(c => {
     const t = total(c.id), open = openCats[c.id], r = ranking(c.id);
     return `<div class="card rcat"><div class="rhead"><h3>${c.id}. ${esc(c.nome)}</h3>${tagHTML(c.id)}</div><p class="desc">${esc(c.descricao)} <span class="tot">${t} ${t === 1 ? "voto" : "votos"}</span></p>${rankBlock(c.id, open ? 50 : 3)}${r.length > 3 ? `<button type="button" class="more" data-more="${c.id}">${open ? "Mostrar menos" : `Ver todos (${r.length})`}</button>` : ""}</div>`;
-  }).join("") : '<div class="card wait"><div class="q">?</div><h2>Resultado final</h2><p class="desc" style="margin:0">O pódio de todas as categorias aparece aqui quando a última categoria terminar. Até lá, acompanhe o ranking ao vivo na tela de votação.</p></div>';
+  }).join("") : cfg.resultado_final ? "" : '<div class="card wait"><div class="q">?</div><h2>Resultado final</h2><p class="desc" style="margin:0">O pódio de todas as categorias aparece aqui quando a última categoria terminar. Até lá, acompanhe o ranking ao vivo na tela de votação.</p></div>');
 }
 
 function renderAll(force){
@@ -568,6 +573,13 @@ $("main").addEventListener("click", async e => {
 });
 
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.tab)));
+async function revelar(btn){
+  btn.disabled = true; btn.textContent = "Revelando…";
+  const { data, error } = await sb.rpc("premiacao_revelar", { p_email: me.email });
+  if (error) { btn.disabled = false; toast(/sem_permissao/.test(error.message) ? "Sem permissão." : /em_andamento/.test(error.message) ? "A votação ainda não terminou." : "Sem conexão. Tente de novo."); renderAll(true); return; }
+  cfg.revelados = data.revelados; show("rank"); renderAll(true);
+}
+document.addEventListener("click", e => { const b = e.target.closest(".revelar"); if (b && me && me.admin && !b.disabled) revelar(b); });
 $("rank").addEventListener("click", e => {
   const b = e.target.closest("[data-more]"); if (!b) return;
   openCats[b.dataset.more] = !openCats[b.dataset.more]; renderRank();
@@ -627,7 +639,11 @@ function subscribe(){
       const r = p.new && p.new.categoria_id ? p.new : null; if (!r) return;
       lib[r.categoria_id] = r.liberada_em; scheduleRender(); maybeOpen();
     })
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "premiacao_config" }, p => { cfg = p.new; scheduleRender(); })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "premiacao_config" }, p => {
+      const before = cfg.revelados || 0; cfg = p.new;
+      if (me && (cfg.revelados || 0) > before) { show("rank"); toast("Novo vencedor revelado!"); }
+      scheduleRender();
+    })
     .subscribe(st => { chanOk = st === "SUBSCRIBED"; setLive(chanOk); trackMe(); });
 }
 async function refresh(){
