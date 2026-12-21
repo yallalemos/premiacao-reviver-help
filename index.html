@@ -355,10 +355,16 @@ function renderMain(force){
     return;
   }
   const s = status(c.id);
+  if (s === "nova" && c.id === 1 && !lib[1] && !force && lastKey === c.id + s + "A" + online) return;
   const key = c.id + s + (closed(c.id) ? "C" : "") + (s === "nova" ? (lib[c.id] ? "L" : "W") + sync.feitos + "/" + sync.participantes + (cfg.votacao_aberta ? "" : "X") : "");
   if (!force && key === lastKey) { const r = $("catRank"); if (r) r.innerHTML = rankBlock(+r.dataset.c, s === "votado" || s === "esgotado" ? 10 : 3); return; }
   const reveal = lastKey.startsWith(c.id + "nova") && s === "aberta";
   lastKey = key;
+  if (s === "nova" && c.id === 1 && !lib[1]) {
+    lastKey = key + "A" + online;
+    box.innerHTML = `<div class="wait"><div class="q spin">?</div><h2>Aguarde a liberação</h2><p class="desc">A votação começa assim que a organização liberar. Deixe esta tela aberta.</p>${me && me.admin ? `<div class="count">${online}</div><p class="small">${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p><button type="button" class="btn" id="liberar" style="margin-top:16px;background:var(--green);font-size:19px">LIBERAR VOTAÇÃO</button><div class="err" id="libErr" role="alert"></div>` : ""}</div>`;
+    return;
+  }
   if (s === "nova") {
     const enc = !cfg.votacao_aberta;
     const all = sync.participantes && sync.feitos >= sync.participantes;
@@ -476,7 +482,8 @@ async function loadBase(){
 async function login(email){
   const { data, error } = await sb.rpc("premiacao_entrar", { p_email: email });
   if (error) throw error;
-  me = { id: data.id, nome: data.nome, email };
+  me = { id: data.id, nome: data.nome, email, admin: !!data.admin };
+  trackMe();
   setEstado(data);
   try { localStorage.setItem("premiacao_email", email); } catch (e) {}
   $("hello").textContent = `Olá, ${me.nome.replace(/ \(teste\)$/, "")}!`; $("logout").classList.remove("hide");
@@ -498,6 +505,7 @@ $("loginForm").addEventListener("submit", async e => {
 
 $("logout").addEventListener("click", () => {
   try { localStorage.removeItem("premiacao_email"); } catch (e) {}
+  if (chan && chanOk) chan.untrack().catch(() => {});
   me = null; votos = {}; inicios = {}; view = null;
   $("vote").classList.add("hide"); $("rank").classList.add("hide"); $("nav").classList.add("hide");
   document.body.classList.remove("withnav");
@@ -505,7 +513,15 @@ $("logout").addEventListener("click", () => {
   $("hello").textContent = "Confraternização 2026"; $("logout").classList.add("hide");
 });
 
-$("main").addEventListener("click", e => {
+$("main").addEventListener("click", async e => {
+  const l = e.target.closest("#liberar");
+  if (l && me && me.admin) {
+    l.disabled = true; l.textContent = "Liberando…";
+    const { error } = await sb.rpc("premiacao_liberar", { p_email: me.email });
+    if (error) { l.disabled = false; l.textContent = "LIBERAR VOTAÇÃO"; $("libErr").textContent = /sem_permissao/.test(error.message) ? "Sem permissão." : "Sem conexão. Tente de novo."; return; }
+    lib[1] = lib[1] || new Date(now()).toISOString(); renderAll(true); maybeOpen();
+    return;
+  }
   const z = e.target.closest("[data-zoom]"); if (!z || z.classList.contains("noimg")) return;
   const d = document.createElement("div"); d.className = "zoom"; d.innerHTML = `<img src="img/${+z.dataset.zoom}.jpg" alt="">`;
   d.addEventListener("click", () => d.remove()); document.body.appendChild(d);
@@ -557,8 +573,15 @@ $("rank").addEventListener("click", e => {
 let liveOn = false, pending = false;
 function scheduleRender(){ if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; renderAll(); }); }
 function setLive(on){ liveOn = on; $("live").classList.toggle("off", !on); $("liveTxt").textContent = on ? "Ao vivo" : "Reconectando…"; }
+let online = 0, chan = null, chanOk = false;
+function trackMe(){ if (chan && chanOk && me) chan.track({ id: me.id }).catch(() => {}); }
 function subscribe(){
-  sb.channel("premiacao")
+  chan = sb.channel("premiacao", { config: { presence: { key: "v" + Math.random().toString(36).slice(2) } } });
+  chan.on("presence", { event: "sync" }, () => {
+      const st = chan.presenceState(), ids = new Set();
+      for (const k in st) for (const m of st[k]) if (m.id) ids.add(m.id);
+      online = ids.size; if (me && me.admin) scheduleRender();
+    })
     .on("postgres_changes", { event: "*", schema: "public", table: "premiacao_placar" }, p => {
       const r = p.new && p.new.categoria_id ? p.new : null; if (!r) return;
       (score[r.categoria_id] ||= {})[r.funcionario_id] = r.votos; scheduleRender();
@@ -568,7 +591,7 @@ function subscribe(){
       lib[r.categoria_id] = r.liberada_em; scheduleRender(); maybeOpen();
     })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "premiacao_config" }, p => { cfg = p.new; scheduleRender(); })
-    .subscribe(st => setLive(st === "SUBSCRIBED"));
+    .subscribe(st => { chanOk = st === "SUBSCRIBED"; setLive(chanOk); trackMe(); });
 }
 async function refresh(){
   const [s, g, l] = await Promise.all([
