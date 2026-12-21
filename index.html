@@ -260,7 +260,7 @@ nav{border-top:0;box-shadow:0 -6px 20px rgba(0,0,0,.15)}
 </main>
 
 
-<footer class="trilha" aria-label="Trilha sonora"><p>Trilha sonora: Viva La Vida (instrumental)</p><div id="yt"></div></footer>
+<footer class="trilha hide" id="trilha" aria-label="Trilha sonora"><p>Trilha sonora: Viva La Vida (instrumental)</p><div id="yt"></div></footer>
 
 <nav id="nav" class="hide">
   <button type="button" data-tab="vote" class="on">Votar</button>
@@ -360,7 +360,8 @@ const ini = n => n.split(" ").filter(w => w.length > 2).slice(0, 2).map(w => w[0
 let lastKey = "";
 function renderAdmin(){
   const box = $("main"), ids = Object.keys(lib).map(Number), atual = ids.length ? Math.max(...ids) : 0;
-  const conn = `<div class="count">${online}</div><p class="small">${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p>`;
+  const tocar = me.admin ? `<button type="button" id="tocar" class="more" style="display:block;margin:8px auto 0">${wantPlay ? "♪ Trilha tocando" : "♪ Tocar trilha sonora"}</button>` : "";
+  const conn = tocar + `<div class="count">${online}</div><p class="small">${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p>`;
   if (!atual) {
     box.innerHTML = me.admin
       ? `<div class="wait"><div class="q spin">?</div><h2>Painel da organização</h2><p class="desc">Quando todos estiverem com a página aberta, toque no botão para começar.</p>${conn}<button type="button" class="btn" id="liberar" style="margin-top:16px;background:var(--green);font-size:19px">LIBERAR VOTAÇÃO</button><div class="err" id="libErr" role="alert"></div></div>`
@@ -369,7 +370,7 @@ function renderAdmin(){
   }
   const c = cats.find(x => x.id === atual);
   box.innerHTML = (cfg.resultado_final ? `<div class="voted" style="margin-bottom:12px">Votação concluída!<strong>${cfg.revelados || 0} de ${cats.length} vencedores revelados</strong></div>${revBtn()}` : "")
-    + head(c) + `<div class="voted" style="background:#e8f2ff">Categoria ${c.id} de ${cats.length} em andamento<strong>${sync.feitos} de ${sync.participantes} terminaram</strong></div><div class="rhead mini"><h3>Ranking ao vivo</h3>${tagHTML(c.id)}</div><div class="sm">${rankBlock(c.id, 3)}</div><p class="small" style="text-align:center">${online} ${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p>`;
+    + head(c) + `<div class="voted" style="background:#e8f2ff">Categoria ${c.id} de ${cats.length} em andamento<strong>${sync.feitos} de ${sync.participantes} terminaram</strong></div><div class="rhead mini"><h3>Ranking ao vivo</h3>${tagHTML(c.id)}</div><div class="sm">${rankBlock(c.id, 3)}</div><p class="small" style="text-align:center">${online} ${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p>${tocar}`;
 }
 function renderMain(force){
   if (me && !me.participa) { renderAdmin(); return; }
@@ -513,6 +514,7 @@ async function login(email){
   const { data, error } = await sb.rpc("premiacao_entrar", { p_email: email });
   if (error) throw error;
   me = { id: data.id, nome: data.nome, email, admin: !!data.admin, participa: data.participa !== false };
+  musicFor(me);
   if (me.participa) trackMe();
   setEstado(data);
   try { localStorage.setItem("premiacao_email", email); } catch (e) {}
@@ -536,7 +538,7 @@ $("loginForm").addEventListener("submit", async e => {
 $("logout").addEventListener("click", () => {
   try { localStorage.removeItem("premiacao_email"); } catch (e) {}
   if (chan && chanOk) chan.untrack().catch(() => {});
-  me = null; votos = {}; inicios = {}; view = null;
+  me = null; votos = {}; inicios = {}; view = null; musicFor(null);
   $("vote").classList.add("hide"); $("rank").classList.add("hide"); $("nav").classList.add("hide");
   document.body.classList.remove("withnav");
   $("login").classList.remove("hide"); $("email").value = "";
@@ -597,8 +599,14 @@ window.onYouTubeIframeAPIReady = () => {
     playerVars: { playsinline: 1, loop: 1, playlist: YT_ID, controls: 1, rel: 0 },
     events: { onReady: () => { ytReady = true; if (wantPlay) yt.playVideo(); } } });
 };
-{ const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }
+function loadYT(){ if (document.getElementById("ytapi")) return; const s = document.createElement("script"); s.id = "ytapi"; s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }
 function playMusic(){ wantPlay = true; try { if (ytReady) yt.playVideo(); } catch (e) {} }
+function musicFor(m){
+  const on = !!(m && m.admin);
+  $("trilha").classList.toggle("hide", !on);
+  if (on) loadYT(); else { wantPlay = false; try { if (ytReady) yt.pauseVideo(); } catch (e) {} }
+}
+document.addEventListener("click", e => { if (e.target.closest("#tocar")) { playMusic(); e.target.closest("#tocar").textContent = "♪ Trilha tocando"; } });
 
 // tela inicial
 {
@@ -611,7 +619,6 @@ function playMusic(){ wantPlay = true; try { if (ytReady) yt.playVideo(); } catc
   box.innerHTML = h;
   document.body.classList.add("splashing");
   $("enter").addEventListener("click", () => {
-    playMusic();
     $("splash").classList.add("out");
     document.body.classList.remove("splashing");
     setTimeout(() => { $("splash").remove(); if (!me) $("email").focus(); }, 450);
