@@ -344,7 +344,19 @@ const PAL = ["#e3121b", "#1e8fff", "#1f9d36", "#f2a900", "#0b63ce", "#c2185b", "
 const ini = n => n.split(" ").filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 
 let lastKey = "";
+function renderAdmin(){
+  const box = $("main"), ids = Object.keys(lib).map(Number), atual = ids.length ? Math.max(...ids) : 0;
+  const conn = `<div class="count">${online}</div><p class="small">${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p>`;
+  if (!atual) {
+    box.innerHTML = `<div class="wait"><div class="q spin">?</div><h2>Painel da organização</h2><p class="desc">Quando todos estiverem com a página aberta, toque no botão para começar.</p>${conn}<button type="button" class="btn" id="liberar" style="margin-top:16px;background:var(--green);font-size:19px">LIBERAR VOTAÇÃO</button><div class="err" id="libErr" role="alert"></div></div>`;
+    return;
+  }
+  const c = cats.find(x => x.id === atual);
+  box.innerHTML = (cfg.resultado_final ? `<div class="voted">Votação concluída!<strong>Veja a aba Resultado final</strong></div>` : "")
+    + head(c) + `<div class="voted" style="background:#e8f2ff">Categoria ${c.id} de ${cats.length} em andamento<strong>${sync.feitos} de ${sync.participantes} terminaram</strong></div><div class="rhead mini"><h3>Ranking ao vivo</h3>${tagHTML(c.id)}</div><div class="sm">${rankBlock(c.id, 3)}</div><p class="small" style="text-align:center">${online} ${online === 1 ? "pessoa conectada" : "pessoas conectadas"}</p>`;
+}
 function renderMain(force){
+  if (me && !me.participa) { renderAdmin(); return; }
   const c = cats.find(x => x.id === view);
   const box = $("main");
   if (!c) {
@@ -429,7 +441,7 @@ function show(t){
 
 // abre sozinha a próxima categoria assim que ela é liberada
 async function maybeOpen(){
-  if (!me || opening || !cfg.votacao_aberta) return;
+  if (!me || !me.participa || opening || !cfg.votacao_aberta) return;
   const n = nextCat(); if (!n || status(n.id) !== "nova" || !lib[n.id]) return;
   opening = true;
   const { data, error } = await sb.rpc("premiacao_abrir", { p_email: me.email, p_categoria: n.id });
@@ -455,7 +467,7 @@ let polling = false;
 async function poll(){
   if (!me || polling) return;
   const n = nextCat();
-  if (n ? (lib[n.id] || status(n.id) !== "nova") : cfg.resultado_final) return;
+  if (me.participa && (n ? (lib[n.id] || status(n.id) !== "nova") : cfg.resultado_final)) return;
   polling = true;
   const { data } = await sb.rpc("premiacao_atualizar");
   polling = false;
@@ -482,11 +494,11 @@ async function loadBase(){
 async function login(email){
   const { data, error } = await sb.rpc("premiacao_entrar", { p_email: email });
   if (error) throw error;
-  me = { id: data.id, nome: data.nome, email, admin: !!data.admin };
-  trackMe();
+  me = { id: data.id, nome: data.nome, email, admin: !!data.admin, participa: data.participa !== false };
+  if (me.participa) trackMe();
   setEstado(data);
   try { localStorage.setItem("premiacao_email", email); } catch (e) {}
-  $("hello").textContent = `Olá, ${me.nome.replace(/ \(teste\)$/, "")}!`; $("logout").classList.remove("hide");
+  $("hello").textContent = `Olá, ${me.nome.replace(/ \(.*\)$/, "")}!`; $("logout").classList.remove("hide");
   $("login").classList.add("hide");
   $("nav").classList.remove("hide");
   document.body.classList.add("withnav");
@@ -574,13 +586,13 @@ let liveOn = false, pending = false;
 function scheduleRender(){ if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; renderAll(); }); }
 function setLive(on){ liveOn = on; $("live").classList.toggle("off", !on); $("liveTxt").textContent = on ? "Ao vivo" : "Reconectando…"; }
 let online = 0, chan = null, chanOk = false;
-function trackMe(){ if (chan && chanOk && me) chan.track({ id: me.id }).catch(() => {}); }
+function trackMe(){ if (chan && chanOk && me && me.participa) chan.track({ id: me.id }).catch(() => {}); }
 function subscribe(){
   chan = sb.channel("premiacao", { config: { presence: { key: "v" + Math.random().toString(36).slice(2) } } });
   chan.on("presence", { event: "sync" }, () => {
       const st = chan.presenceState(), ids = new Set();
       for (const k in st) for (const m of st[k]) if (m.id) ids.add(m.id);
-      online = ids.size; if (me && me.admin) scheduleRender();
+      online = ids.size; if (me && (me.admin || !me.participa)) scheduleRender();
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "premiacao_placar" }, p => {
       const r = p.new && p.new.categoria_id ? p.new : null; if (!r) return;
