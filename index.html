@@ -205,6 +205,10 @@ nav{border-top:0;box-shadow:0 -6px 20px rgba(0,0,0,.15)}
 .art.noimg~.ctx{text-align:center}.art.noimg~.ctx .ring{margin:0 auto 10px}.art.noimg~.ctx .ctit,.art.noimg~.ctx .cdesc{text-align:center}
 .zoom{position:fixed;inset:0;z-index:30;background:rgba(6,20,45,.88);display:grid;place-items:center;padding:20px;cursor:zoom-out}
 .zoom img{max-width:100%;max-height:100%;border-radius:16px}
+.music{position:fixed;left:10px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:8;width:200px;height:113px;border-radius:12px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.35);background:#000}
+.music iframe{width:200px;height:113px;display:block}
+#musicMin{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:18px;line-height:28px;cursor:pointer}
+.musicbtn{position:fixed;left:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:8;width:48px;height:48px;border-radius:50%;border:0;background:#ffc928;color:#0d1b2a;font-size:22px;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.3);cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -249,6 +253,9 @@ nav{border-top:0;box-shadow:0 -6px 20px rgba(0,0,0,.15)}
 
   <section id="rank" class="hide"></section>
 </main>
+
+<div id="music" class="music hide"><div id="yt"></div><button type="button" id="musicMin" aria-label="Fechar música">×</button></div>
+<button type="button" id="musicBtn" class="musicbtn hide" aria-label="Tocar trilha sonora">♪</button>
 
 <nav id="nav" class="hide">
   <button type="button" data-tab="vote" class="on">Votar</button>
@@ -566,6 +573,21 @@ $("rank").addEventListener("click", e => {
   openCats[b.dataset.more] = !openCats[b.dataset.more]; renderRank();
 });
 
+// trilha sonora: Coldplay - Viva La Vida (vídeo oficial no YouTube)
+const YT_ID = "dvgZkm1xWPE";
+let yt = null, ytReady = false, wantPlay = false;
+window.onYouTubeIframeAPIReady = () => {
+  yt = new YT.Player("yt", { width: 200, height: 113, videoId: YT_ID,
+    playerVars: { playsinline: 1, loop: 1, playlist: YT_ID, controls: 1, rel: 0, modestbranding: 1 },
+    events: { onReady: () => { ytReady = true; if (wantPlay) yt.playVideo(); } } });
+};
+function loadYT(){ if (window.YT || document.getElementById("ytapi")) return; const s = document.createElement("script"); s.id = "ytapi"; s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }
+function playMusic(){ loadYT(); wantPlay = true; $("music").classList.remove("hide"); $("musicBtn").classList.add("hide"); if (ytReady) yt.playVideo(); }
+function stopMusic(){ wantPlay = false; if (ytReady) yt.pauseVideo(); $("music").classList.add("hide"); $("musicBtn").classList.remove("hide"); }
+$("musicMin").addEventListener("click", stopMusic);
+$("musicBtn").addEventListener("click", playMusic);
+loadYT();
+
 // tela inicial
 {
   const box = $("confetti"), colors = ["#e3121b", "#1e8fff", "#ffc928", "#1f9d36", "#ffffff"];
@@ -577,6 +599,7 @@ $("rank").addEventListener("click", e => {
   box.innerHTML = h;
   document.body.classList.add("splashing");
   $("enter").addEventListener("click", () => {
+    playMusic();
     $("splash").classList.add("out");
     document.body.classList.remove("splashing");
     setTimeout(() => { $("splash").remove(); if (!me) $("email").focus(); }, 450);
@@ -588,7 +611,7 @@ let liveOn = false, pending = false;
 function scheduleRender(){ if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; renderAll(); }); }
 function setLive(on){ liveOn = on; $("live").classList.toggle("off", !on); $("liveTxt").textContent = on ? "Ao vivo" : "Reconectando…"; }
 let online = 0, chan = null, chanOk = false;
-function trackMe(){ if (chan && chanOk && me && me.participa) chan.track({ id: me.id }).catch(() => {}); }
+function trackMe(){ try { if (chan && chanOk && me && me.participa) chan.track({ id: me.id }).catch(() => {}); } catch (e) {} }
 function subscribe(){
   chan = sb.channel("premiacao", { config: { presence: { key: "v" + Math.random().toString(36).slice(2) } } });
   chan.on("presence", { event: "sync" }, () => {
